@@ -13,7 +13,7 @@
 
     add_files -fileset sources_1 [ glob ./include/*.vh ]
     add_files -fileset sim_1 [ glob ./include/*.vh ]
-    add_files -fileset constrs_1 [ glob ./constraints/*.xdc ]
+    # add_files -fileset constrs_1 [ glob ./constraints/*.xdc ]
 
     # Get the list of .vh files in the target directory
     set vh_files [glob -nocomplain -directory ./include *.vh]
@@ -32,7 +32,7 @@
     add_files -fileset sources_1 [ glob ./source/*.sv ]
     add_files -fileset sim_1 [ glob ./testbench/*.sv ]
     
-    add_files -fileset sim_1 -norecurse ./waveforms/cla_16_bit_tb.wcfg
+    add_files -fileset sim_1 -norecurse ./waveforms/spi_device_tb.wcfg
     
     set_property include_dirs ./include [current_fileset]
 
@@ -42,10 +42,10 @@
     update_compile_order -fileset sources_1
     update_compile_order -fileset sim_1
 
-    set_property top cla_16_bit_tb [get_fileset sim_1]
+    set_property top spi_device_tb [get_fileset sim_1]
     set_property -name {xsim.simulate.log_all_signals} -value {true} -objects [get_filesets sim_1]
     
-    set_property xsim.view { ./waveforms/cla_16_bit_tb.wcfg } [get_filesets sim_1]
+    set_property xsim.view { ./waveforms/spi_device_tb.wcfg } [get_filesets sim_1]
     
     
     launch_simulation -mode behavioral

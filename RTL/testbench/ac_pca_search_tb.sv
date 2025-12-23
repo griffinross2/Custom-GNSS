@@ -1,7 +1,7 @@
 `timescale 1ns/1ns
 
-`include "common_gnss_types.vh"
-import common_gnss_types_pkg::*;
+`include "common_types.vh"
+import common_types_pkg::*;
 
 module ac_pca_search_tb;
     logic clk, nrst;                    // Clock and reset
@@ -14,18 +14,22 @@ module ac_pca_search_tb;
     logic [5:0] dop_index;              // Doppler index of maximum correlation 0 thru 40 -> -5000 thru 5000 Hz in 250 Hz steps
     logic [23:0] code_slip;             // Current code slip since sample in 1/10 of a chip
     logic busy;
-
+    logic start_out;
+    sv_t sv_out;
+    
     ac_pca_search dut (
         .clk(clk),
         .nrst(nrst),
         .start(start),
         .signal_in(signal_in),
-        .sv(sv[4:0]),
+        .sv(sv),
         .acc_out(acc_out),
         .code_index(code_index),
         .start_index(start_index),
         .dop_index(dop_index),
-        .busy(busy)
+        .busy(busy),
+        .start_out(start_out),
+        .sv_out(sv_out)
     );
     initial begin
         clk = 0;
@@ -39,7 +43,7 @@ module ac_pca_search_tb;
         nrst = 0;
         start = 0;
         signal_in = 0;
-        sv = 5'd25;
+        sv = 6'd25;
         bit_count = 0;
 
         #200 nrst = 1;

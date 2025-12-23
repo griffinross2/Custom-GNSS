@@ -1,32 +1,27 @@
 `timescale 1ns/1ns
 
-`include "common_types.vh"
-import common_types_pkg::*;
-`include "axi_controller_if.vh"
-
 module system_fpga (
     input CLK, ck_rst,
-    output qspi_cs,
-    inout [3:0] qspi_dq,
     output LED [0:3],
     output UART_TXD,
     input uart_txd_in,
     input jb_0, jb_1, jb_2, jb_3, jb_6,
-    output jb_4, jb_5, jb_7
+    output jb_4, jb_5, jb_7,
+    input ck_io_10, ck_io_11, ck_io_13,
+    output ck_io_12
 );
 
   // Clock and reset
-  (* keep = "true", dont_touch = "true", mark_debug = "true" *) reg cpuclk;
+  (* keep = "true", dont_touch = "true", mark_debug = "true" *) reg clk;
 
-  // Clock division
+//   assign clk = CLK;
   initial begin
-    cpuclk = 1'b0;
+    clk = 1'b0;
   end
 
   always_ff @(posedge CLK) begin
-    cpuclk <= ~cpuclk;
+    clk <= ~clk;
   end
-  // assign cpuclk = CLK;
 
   logic [1:0] inp_i;
   logic [1:0] inp_q;
@@ -39,43 +34,26 @@ module system_fpga (
   logic nrst;
   assign nrst = ck_rst;
 
-  // Halt signal
-  logic halt;
-
   // UART
   logic rxd;
   logic txd;
-
-  axi_controller_if debug_amif();
 
   assign UART_TXD = txd;
   assign rxd = uart_txd_in;
   assign LED[0] = ~txd;
   assign LED[1] = ~rxd;
-  assign LED[2] = halt;
-  assign LED[3] = cpuclk & nrst;
-
-  // Zero out dump interface
-  always_comb begin
-    debug_amif.read = '0;
-    debug_amif.write = '0;
-    debug_amif.addr = '0;
-    debug_amif.store = '0;
-    debug_amif.done = '0;
-  end
+  assign LED[2] = clk & nrst;
 
   // System
   system system_inst (
-    .clk(cpuclk),
+    .clk(jb_6),
     .nrst(nrst),
-    .gnssclk(jb_6),
-    .signal_in(inp_i[1]),
-    .rxd(rxd),
-    .txd(txd),
-    .halt(halt),
-    .debug_amif(debug_amif),
-    .flash_cs(qspi_cs),
-    .flash_dq(qspi_dq)
+    .signal_i(inp_i[1]),
+    .uart_tx(txd),
+    .spi_sck(ck_io_13),
+    .spi_cs(ck_io_10),
+    .spi_din(ck_io_11),
+    .spi_dout(ck_io_12)
   );
 
 endmodule

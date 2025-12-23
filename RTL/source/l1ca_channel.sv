@@ -1,16 +1,14 @@
 `timescale 1ns/1ns
 
-`include "common_gnss_types.vh"
-import common_gnss_types_pkg::*;
+`include "common_types.vh"
+import common_types_pkg::*;
 
 module l1ca_channel (
     input logic clk, nrst,                      // Clock and reset
-    input logic start, clear,                   // Start the channel
+    input logic start, stop, pause,             // Start, stop, pause the channel
     input sv_t sv,                              // SV number for code generation
     input logic [31:0] code_rate, lo_rate,      // Code and local oscillator rates
     input logic signal_in,                      // Signal input
-    input logic [9:0] code_index,               // Chip index of maximum correlation -> 0 thru 1022
-    input logic [4:0] start_index,              // Sample start index of maximum correlation -> 0 thru 18
     output logic epoch,                         // Epoch signal
     output gps_chip_t chip,                     // Chip index from code generator
     output acc_t ie, qe,                        // Early in-phase and quadrature phase output accumulator
@@ -20,24 +18,19 @@ module l1ca_channel (
 );
 
     typedef enum logic [1:0] {
-        IDLE = 2'b00,       // Idle state
-        CODE_WIND = 2'b01,  // Code wind
-        ACTIVE = 2'b10      // Tracking
+        IDLE,       // Idle state
+        ACTIVE      // Tracking
     } channel_state_t;
 
     channel_state_t state, next_state;
 
     logic code_epoch, epoch_reg;
-    logic [9:0] code_index_reg;
-    logic [4:0] start_index_reg;
-
-    logic [9:0] code_wind_slip, next_code_wind_slip; // Code slip incurred during code wind
 
     sv_t sv_reg, next_sv;
 
-    acc_t next_ie, next_qe; // Next state for accumulators
-    acc_t next_ip, next_qp; // Next state for accumulators
-    acc_t next_il, next_ql; // Next state for accumulators
+    acc_t next_ie, ie_reg, next_qe, qe_reg; // Accumulators
+    acc_t next_ip, ip_reg, next_qp, qp_reg; // Accumulators
+    acc_t next_il, il_reg, next_ql, ql_reg; // Accumulators
     logic die, dip, dil;    // in-phase DLL signals
     logic dqe, dqp, dql;    // quadrature phase DLL signals
 
@@ -60,34 +53,38 @@ module l1ca_channel (
             qe <= '0;
             il <= '0;
             ql <= '0;
+            ip_reg <= '0;
+            qp_reg <= '0;
+            ie_reg <= '0;
+            qe_reg <= '0;
+            il_reg <= '0;
+            ql_reg <= '0;
             code_prompt <= '0;
             code_late <= '0;
             epoch_reg <= '0;
             sv_reg <= '0;
-            code_index_reg <= '0;
-            start_index_reg <= '0;
-            code_wind_slip <= '0;
             state <= IDLE;
             code_phase = '0;
             lo_phase = '0;
         end else begin
-            ip <= next_ip;
-            qp <= next_qp;
-            ie <= next_ie;
-            qe <= next_qe;
-            il <= next_il;
-            ql <= next_ql;
+            if (code_epoch & ~epoch_reg) begin
+                ip <= ip_reg;
+                qp <= qp_reg;
+                ie <= ie_reg;
+                qe <= qe_reg;
+                il <= il_reg;
+                ql <= ql_reg;
+            end
+            ip_reg <= next_ip;
+            qp_reg <= next_qp;
+            ie_reg <= next_ie;
+            qe_reg <= next_qe;
+            il_reg <= next_il;
+            ql_reg <= next_ql;
             code_late <= next_code_late;
             code_prompt <= next_code_prompt;
             epoch_reg <= code_epoch;
             sv_reg <= next_sv;
-            if (start) begin
-                code_index_reg <= code_index;
-            end else begin
-                code_index_reg <= code_index_reg;
-            end
-            start_index_reg <= start ? start_index : start_index_reg;
-            code_wind_slip <= next_code_wind_slip;
             state <= next_state;
             code_phase <= next_code_phase[31:0];
             lo_phase <= next_lo_phase;
@@ -100,48 +97,37 @@ module l1ca_channel (
 
         case (state)
             IDLE: begin
-                if (start && !clear) begin
-                    next_state = CODE_WIND;
-                end
-            end
-
-            CODE_WIND: begin
-                if ((chip + code_wind_slip) % 10'd1023 == code_index_reg) begin
+                if (start && !stop) begin
                     next_state = ACTIVE;
-                end
-
-                if (clear) begin
-                    next_state = IDLE;
                 end
             end
 
             ACTIVE: begin
-                if (clear) begin
+                if (stop) begin
                     next_state = IDLE;
                 end
             end
 
             default: begin
-                next_state = IDLE; // Default to IDLE state for safety
+                next_state = IDLE;
             end
         endcase
     end
 
     // State output
     always_comb begin
-        next_ip = ip;
-        next_qp = qp;
-        next_ie = ie;
-        next_qe = qe;
-        next_il = il;
-        next_ql = ql;
+        next_ip = ip_reg;
+        next_qp = qp_reg;
+        next_ie = ie_reg;
+        next_qe = qe_reg;
+        next_il = il_reg;
+        next_ql = ql_reg;
         next_code_prompt = code_prompt;
         next_code_late = code_late;
         next_sv = sv_reg;
-        next_code_wind_slip = code_wind_slip;
 
-        // Code NCO
-        next_code_phase = {1'b0, code_phase} + {1'b0, code_rate};
+        // Code NCO - stop when pause is asserted
+        next_code_phase = pause ? {1'b0, code_phase} : {1'b0, code_phase} + {1'b0, code_rate};
         code_strobe = 1'b0;
         delay_strobe = 1'b0;
 
@@ -196,45 +182,11 @@ module l1ca_channel (
                 next_qe = '0;
                 next_il = '0;
                 next_ql = '0;
-                next_code_wind_slip = '0;
                 next_code_prompt = '0;
                 next_code_late = '0;
                 next_code_phase = '0;
                 next_lo_phase = '0;
-            end
-
-            CODE_WIND: begin
-                // Constantly wind the code here
-                code_strobe = 1'b1;
-
-                if (next_code_phase[32]) begin
-                    next_code_wind_slip = code_wind_slip + 10'd1;
-                end
-
-                if ((chip + code_wind_slip) % 10'd1023 == code_index_reg) begin
-                    // Set subcode slip as starting code phase offset
-                    case (start_index)
-                        5'd0: next_code_phase = next_code_phase + 33'd0;
-                        5'd1: next_code_phase = next_code_phase + 33'd228820847;
-                        5'd2: next_code_phase = next_code_phase + 33'd457641694;
-                        5'd3: next_code_phase = next_code_phase + 33'd686462541;
-                        5'd4: next_code_phase = next_code_phase + 33'd915283388;
-                        5'd5: next_code_phase = next_code_phase + 33'd1144104234;
-                        5'd6: next_code_phase = next_code_phase + 33'd1372925081;
-                        5'd7: next_code_phase = next_code_phase + 33'd1601745928;
-                        5'd8: next_code_phase = next_code_phase + 33'd1830566775;
-                        5'd9: next_code_phase = next_code_phase + 33'd2059387622;
-                        5'd10: next_code_phase = next_code_phase + 33'd2288208469;
-                        5'd11: next_code_phase = next_code_phase + 33'd2517029316;
-                        5'd12: next_code_phase = next_code_phase + 33'd2745850163;
-                        5'd13: next_code_phase = next_code_phase + 33'd2974671009;
-                        5'd14: next_code_phase = next_code_phase + 33'd3203491856;
-                        5'd15: next_code_phase = next_code_phase + 33'd3432312703;
-                        5'd16: next_code_phase = next_code_phase + 33'd3661133550;
-                        5'd17: next_code_phase = next_code_phase + 33'd3889954397;
-                        5'd18: next_code_phase = next_code_phase + 33'd4118775244;
-                    endcase
-                end
+                next_sv = sv;
             end
 
             ACTIVE: begin
@@ -245,12 +197,12 @@ module l1ca_channel (
                 end
 
                 // Accumulate in-phase and quadrature components
-                next_ie = ie + (die ? 16'd1 : -16'd1);
-                next_qe = qe + (dqe ? 16'd1 : -16'd1);
-                next_ip = ip + (dip ? 16'd1 : -16'd1);
-                next_qp = qp + (dqp ? 16'd1 : -16'd1);
-                next_il = il + (dil ? 16'd1 : -16'd1);
-                next_ql = ql + (dql ? 16'd1 : -16'd1);
+                next_ie = ie_reg + (die ? 16'd1 : -16'd1);
+                next_qe = qe_reg + (dqe ? 16'd1 : -16'd1);
+                next_ip = ip_reg + (dip ? 16'd1 : -16'd1);
+                next_qp = qp_reg + (dqp ? 16'd1 : -16'd1);
+                next_il = il_reg + (dil ? 16'd1 : -16'd1);
+                next_ql = ql_reg + (dql ? 16'd1 : -16'd1);
 
                 // On rising edge of epoch, clear the accumulators
                 if (code_epoch & ~epoch_reg) begin
@@ -264,14 +216,13 @@ module l1ca_channel (
             end
         endcase
         
-        if (clear) begin
+        if (stop) begin
             next_ip = '0;
             next_qp = '0;
             next_ie = '0;
             next_qe = '0;
             next_il = '0;
             next_ql = '0;
-            next_code_wind_slip = '0;
             next_code_prompt = '0;
             next_code_late = '0;
             next_code_phase = '0;

@@ -13,8 +13,6 @@
 
 `include "common_types.vh"
 import common_types_pkg::*;
-`include "common_gnss_types.vh"
-import common_gnss_types_pkg::*;
 
 // Takes 0.224068832 s to complete
 module ac_pca_search (
@@ -27,14 +25,16 @@ module ac_pca_search (
     output logic [9:0] code_index,              // Chip index of maximum correlation -> 0 thru 1022
     output logic [4:0] start_index,             // Sample start index of maximum correlation -> 0 thru 18
     output logic [5:0] dop_index,               // Doppler index of maximum correlation 0 thru 40 -> -5000 thru 5000 Hz in 250 Hz steps
-    output logic [5:0] channel_out,             // Channel number to initialize after acquisition
-    output sv_t sv_out,                         // SV number to initialize after acquisition
+    output logic [5:0] channel_out,             // Channel number to initialize at acquisition start
+    output sv_t sv_out,                         // SV number to initialize at acquisition start
+    output logic stop_out,                      // Stop signal for the channel
     output logic start_out,                     // Start signal for the channel
     output logic busy                           // Busy signal
 );
 
 typedef enum logic [2:0] {
     IDLE,
+    START_CH,
     SAMPLE,
     CODE_FFT,
     SAMPLE_FFT,
@@ -123,6 +123,7 @@ logic [5:0] next_dop_index;
 logic [5:0] next_channel_out;
 sv_t next_sv_out;
 logic next_start_out;
+logic next_stop_out;
 
 // Code NCOs
 logic [31:0] code_phase;
@@ -266,7 +267,7 @@ always_ff @(posedge clk) begin
         dop_index <= '0;
         channel_out <= '0;
         sv_out <= '0;
-        start_out <= 1'b0;
+        start_out <= '0;
     end else begin
         state <= next_state;
         sample_addr <= next_sample_addr;
@@ -294,8 +295,11 @@ always_comb begin
     case (state)
         IDLE: begin
             if (start) begin
-                next_state = SAMPLE;
+                next_state = START_CH;
             end
+        end
+        START_CH: begin
+            next_state = SAMPLE;
         end
         SAMPLE: begin
             if (sample_addr == 76799) begin
@@ -363,6 +367,7 @@ always_comb begin
     next_channel_out = channel_out;
     next_sv_out = sv_out;
     next_start_out = 1'b0;
+    next_stop_out = 1'b0;
 
     busy = 1'b1;
 
@@ -385,22 +390,26 @@ always_comb begin
         IDLE: begin
             busy = 1'b0;
             if (start) begin
-                next_sample_addr = '0;
-                next_sample_fft_addr = '0;
-                next_code_fft_addr = '0;
-                next_sample_i_avg = '0;
-                next_sample_q_avg = '0;
-                next_code_phase = '0;
-                code_clear = 1'b1;
-                next_doppler_step = -6'd20;
-                next_start_step = '0;
-                next_acc_out = '0;
-                next_code_index = '0;
-                next_start_index = '0;
-                next_dop_index = '0;
-                next_channel_out = channel_in;
-                next_sv_out = sv;
+                next_stop_out = 1'b1;
             end
+        end
+        START_CH: begin
+            next_sample_addr = '0;
+            next_sample_fft_addr = '0;
+            next_code_fft_addr = '0;
+            next_sample_i_avg = '0;
+            next_sample_q_avg = '0;
+            next_code_phase = '0;
+            code_clear = 1'b1;
+            next_doppler_step = -6'd20;
+            next_start_step = '0;
+            next_acc_out = '0;
+            next_code_index = '0;
+            next_start_index = '0;
+            next_dop_index = '0;
+            next_channel_out = channel_in;
+            next_sv_out = sv;
+            next_start_out = 1'b1;
         end
         SAMPLE: begin
             next_lo_phase = lo_phase + LO_RATE;
@@ -564,10 +573,6 @@ always_comb begin
                             next_doppler_step = -6'd20;
                             next_start_step = start_step + 5'd2;    // 0->18 in steps of 2 equals 10 points within code chip (plenty)
                             next_sample_addr = {12'd0, next_start_step};
-
-                            if (start_step == 5'd18) begin
-                                next_start_out = 1'b1; // Signal channel to start
-                            end
                         end
                     end
                 end

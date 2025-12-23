@@ -8,7 +8,7 @@
 #create_clock -add -name sys_clk_pin -period 83.333 -waveform {0 41.667} [get_ports { CLK12MHZ }];
 set_property -dict {PACKAGE_PIN R2 IOSTANDARD SSTL135} [get_ports CLK]
 create_clock -period 10.000 -name sys_clk_pin -waveform {0.000 5.000} -add [get_ports CLK]
-create_generated_clock -name cpuclk -source [get_ports CLK] -divide_by 2 [get_nets cpuclk]
+create_generated_clock -name clk -source [get_ports CLK] -divide_by 2 [get_nets clk]
 
 # Switches
 set_property -dict { PACKAGE_PIN H14   IOSTANDARD LVCMOS33 } [get_ports { SW[0] }]; #IO_L20N_T3_A19_15 Sch=sw[0]
@@ -61,8 +61,8 @@ set_property -dict { PACKAGE_PIN P15   IOSTANDARD LVCMOS33 } [get_ports { jb_5 }
 set_property -dict { PACKAGE_PIN N15   IOSTANDARD LVCMOS33 } [get_ports { jb_6 }]; #IO_L12P_T1_MRCC_14 Sch=jb_p[4]
 set_property -dict { PACKAGE_PIN P16   IOSTANDARD LVCMOS33 } [get_ports { jb_7 }]; #IO_L12N_T1_MRCC_14 Sch=jb_n[4]
 create_clock -period 52.080 -name gnss_clk_pin -waveform {0.000 26.040} -add [get_ports jb_6]
-set_false_path -from [get_clocks gnss_clk_pin] -to [get_clocks cpuclk]
-set_false_path -from [get_clocks cpuclk] -to [get_clocks gnss_clk_pin]
+set_false_path -from [get_clocks gnss_clk_pin] -to [get_clocks clk]
+set_false_path -from [get_clocks clk] -to [get_clocks gnss_clk_pin]
 set_false_path -from [get_clocks gnss_clk_pin] -to [get_clocks sys_clk_pin]
 set_false_path -from [get_clocks sys_clk_pin] -to [get_clocks gnss_clk_pin]
 
@@ -126,11 +126,14 @@ set_property -dict {PACKAGE_PIN V12 IOSTANDARD LVCMOS33} [get_ports uart_txd_in]
 #set_property -dict { PACKAGE_PIN V17   IOSTANDARD LVCMOS33 } [get_ports { ck_io[7] }]; #IO_L16N_T2_A15_D31_14 Sch=ck_io[7]
 #set_property -dict { PACKAGE_PIN R15   IOSTANDARD LVCMOS33 } [get_ports { ck_io[8] }]; #IO_L17P_T2_A14_D30_14 Sch=ck_io[8]
 #set_property -dict { PACKAGE_PIN T15   IOSTANDARD LVCMOS33 } [get_ports { ck_io[9] }]; #IO_L17N_T2_A13_D29_14 Sch=ck_io[9]
-#set_property -dict { PACKAGE_PIN H16   IOSTANDARD LVCMOS33 } [get_ports { ck_io[10] }]; #IO_L22P_T3_A17_15 Sch=ck_io10_ss
-#set_property -dict { PACKAGE_PIN H17   IOSTANDARD LVCMOS33 } [get_ports { ck_io[11] }]; #IO_L22N_T3_A16_15 Sch=ck_io11_mosi
-#set_property -dict { PACKAGE_PIN K14   IOSTANDARD LVCMOS33 } [get_ports { ck_io[12] }]; #IO_L23P_T3_FOE_B_15 Sch=ck_io12_miso
-#set_property -dict { PACKAGE_PIN G16   IOSTANDARD LVCMOS33 } [get_ports { ck_io[13] }]; #IO_L14P_T2_SRCC_15 Sch=ck_io13_sck
-
+# SPI
+set_property -dict { PACKAGE_PIN H16   IOSTANDARD LVCMOS33 } [get_ports { ck_io_10 }]; #IO_L22P_T3_A17_15 Sch=ck_io10_ss
+set_property -dict { PACKAGE_PIN H17   IOSTANDARD LVCMOS33 } [get_ports { ck_io_11 }]; #IO_L22N_T3_A16_15 Sch=ck_io11_mosi
+set_property -dict { PACKAGE_PIN K14   IOSTANDARD LVCMOS33 } [get_ports { ck_io_12 }]; #IO_L23P_T3_FOE_B_15 Sch=ck_io12_miso
+set_property -dict { PACKAGE_PIN G16   IOSTANDARD LVCMOS33 } [get_ports { ck_io_13 }]; #IO_L14P_T2_SRCC_15 Sch=ck_io13_sck
+create_clock -period 100.000 -name spi_sck -waveform {0.000 50.000} -add [get_ports { ck_io_13 }]
+set_false_path -from [get_clocks gnss_clk_pin] -to [get_clocks spi_sck]
+set_false_path -from [get_clocks spi_sck] -to [get_clocks gnss_clk_pin]
 
 ## ChipKit Digital I/O On Outer Analog Header
 ## NOTE: These pins should be used when using the analog header signals A0-A5 as digital I/O (Chipkit digital pins 14-19)
