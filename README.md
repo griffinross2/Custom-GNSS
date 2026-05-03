@@ -1,3 +1,6 @@
+# NOTE:
+This repository is now archived as I have started a new implementation in the Neo-GPS repository.
+
 # Custom-GNSS
 My work to create a custom FPGA GNSS receiver. This repository is to contain code for complete simulation and design of a multi-constellation GNSS receiver. The receiver will be built in hardware using a front-end digitizer module, an FPGA for demodulation and tracking with a soft CPU implemented on-chip, and a microcontroller for high-level computation and solving.
 
